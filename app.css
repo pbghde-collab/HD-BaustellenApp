@@ -89,3 +89,32 @@ audio{width:100%;margin:6px 0}
 .zaehler small{color:var(--grau)}
 .zaehler .warn b{color:var(--rot)}
 @media (min-width:600px){.schnell{grid-template-columns:repeat(6,1fr)}.ordner{grid-template-columns:repeat(3,1fr)}}
+
+/* Version 1.2: Desktop-Ansicht (Bildschirm ab 900 px, Maus und Tastatur) */
+@media (min-width:900px){
+  body{padding-left:190px}
+  header{padding:10px 28px;margin-left:-190px;padding-left:28px}
+  .brand img{height:36px}
+  #title{font-size:17px}
+  nav#unten{top:0;bottom:0;right:auto;width:190px;z-index:4;flex-direction:column;padding:72px 0 0}
+  nav#unten a{flex:none;display:flex;align-items:center;gap:12px;text-align:left;font-size:15px;padding:13px 20px;color:#ddd}
+  nav#unten a span{display:inline;font-size:20px;width:26px;text-align:center}
+  nav#unten a:hover{background:#2a2a2a;color:#fff}
+  nav#unten a.on{box-shadow:inset 4px 0 0 var(--rot);background:#262626}
+  main{max-width:1180px;padding:20px 28px 60px}
+  #liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-items:start}
+  #liste .card{margin:0}
+  #liste .leer,#liste>.hinweis{grid-column:1/-1}
+  .ordner{grid-template-columns:repeat(4,1fr)}
+  .tabs{margin:6px 0 12px;padding:0;flex-wrap:wrap}
+  .fotos{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+  .foto img{height:170px}
+  .overlay{align-items:center}
+  .sheet{max-width:760px;border-radius:14px;max-height:86vh}
+  .overlay.voll .sheet{width:96vw;max-width:1200px;height:94vh;max-height:94vh;border-radius:14px}
+  .plan{max-height:calc(100vh - 190px)}
+  .zeichnen canvas{max-height:78vh}
+  #toast{bottom:28px;left:calc(50% + 95px)}
+  a.card:hover,.memo:hover,.ordner a:hover,.zaehler a:hover,.schnell>*:hover,.wahl:hover{box-shadow:0 2px 8px rgba(0,0,0,.18)}
+  .btn:hover{filter:brightness(1.08)}
+}

@@ -1,7 +1,9 @@
 'use strict';
 // Kern: Hilfen, Datenbank, Dateien, Fenster, Teilen.
 
-const VERSION = '1.1 (09.11.2026)';
+const VERSION = '1.3 (27.11.2026)';
+// Gerätebezeichnung für Dateinamen des Abgleichs
+const geraet = () => !matchMedia('(pointer: coarse)').matches ? 'PC' : Math.min(screen.width, screen.height) >= 600 ? 'Tablet' : 'Handy';
 const $ = s => document.querySelector(s);
 const APP = $('#app');
 
@@ -84,20 +86,25 @@ async function verkleinern(file, max = 1800) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return {blob: await canvasBlob(c), w: c.width, h: c.height};
 }
+// Einzelne Datei löschen: Vermerk statt Entfernen, damit der Abgleich die Löschung auf das andere Gerät überträgt.
+async function dateiLoeschen(id) {
+  const f = await get('files', id); if (!f) return;
+  await put('files', {id: f.id, memoId: f.memoId, projectId: f.projectId, typ: '', blob: new Blob([]), deleted: true, updatedAt: stempel()});
+}
 async function dateiSpeichern(memo, blob, extra = {}) {
   const f = {id: uid(), memoId: memo.id, projectId: memo.projectId, blob, typ: blob.type || extra.typ || '', name: extra.name || '', w: extra.w || 0, h: extra.h || 0, nr: extra.nr || 0, updatedAt: stempel()};
   await put('files', f); return f;
 }
 async function fotosAnhaengen(memo, files) {
   let n = 0;
-  const vorhanden = (await byIdx('files', 'memoId', memo.id)).length;
+  const vorhanden = (await byIdx('files', 'memoId', memo.id)).filter(lebend).length;
   for (const file of files) {
     try { const {blob, w, h} = await verkleinern(file); await dateiSpeichern(memo, blob, {w, h, nr: vorhanden + n}); n++; }
     catch (e) { toast('Foto konnte nicht gelesen werden'); }
   }
   return n;
 }
-async function dateienVon(memoId) { return (await byIdx('files', 'memoId', memoId)).sort((a, b) => (a.nr || 0) - (b.nr || 0)); }
+async function dateienVon(memoId) { return (await byIdx('files', 'memoId', memoId)).filter(lebend).sort((a, b) => (a.nr || 0) - (b.nr || 0)); }
 const blobUrls = [];
 function bildUrl(blob) { const u = URL.createObjectURL(blob); blobUrls.push(u); return u; }
 function urlsFreigeben() { while (blobUrls.length) URL.revokeObjectURL(blobUrls.pop()); }
@@ -110,9 +117,16 @@ function fenster(html, opts = {}) {
   o.innerHTML = `<div class="sheet">${opts.titel ? `<div class="sheetkopf"><b>${esc(opts.titel)}</b><button class="icon" data-zu aria-label="Schließen">×</button></div>` : ''}<div class="sheetinhalt">${html}</div></div>`;
   document.body.appendChild(o);
   const zu = () => { o.remove(); opts.zu && opts.zu(); };
+  o._zu = zu;
   o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-zu]')) zu(); });
   return {el: o, zu};
 }
+// Desktop: Escape schließt das oberste Fenster
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const os = document.querySelectorAll('.overlay'); const o = os[os.length - 1];
+  if (o) { e.preventDefault(); o._zu ? o._zu() : o.remove(); }
+});
 function auswahl(titelText, optionen) {
   return new Promise(res => {
     const f = fenster(optionen.map((o, i) => `<button class="wahl" data-i="${i}"><b>${esc(o.l)}</b>${o.s ? `<small>${esc(o.s)}</small>` : ''}</button>`).join('') || '<div class="leer">Keine Einträge</div>',

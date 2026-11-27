@@ -39,7 +39,7 @@ function waehleDateien(accept, {capture = false, multiple = false} = {}) {
 
 // ---------- Listen-Hilfen ----------
 async function vorschauKarte(pid) { // memoId -> erstes Bild
-  const k = {}; for (const f of await byIdx('files', 'projectId', pid)) if (istBild(f) && (!k[f.memoId] || (f.nr || 0) < (k[f.memoId].nr || 0))) k[f.memoId] = f;
+  const k = {}; for (const f of await byIdx('files', 'projectId', pid)) if (lebend(f) && istBild(f) && (!k[f.memoId] || (f.nr || 0) < (k[f.memoId].nr || 0))) k[f.memoId] = f;
   return k;
 }
 function aufgabeBadge(m) {
@@ -277,7 +277,7 @@ async function memoSeite(id) {
     const files = await waehleDateien('image/*', q === 'k' ? {capture: true} : {multiple: true}); if (!files.length) return;
     await fotosAnhaengen(m, files); await speichern(); render();
   };
-  APP.querySelectorAll('[data-fdel]').forEach(b => b.onclick = async () => { if (await frage('Foto löschen?', 'Löschen')) { await del('files', b.dataset.fdel); await speichern(); render(); } });
+  APP.querySelectorAll('[data-fdel]').forEach(b => b.onclick = async () => { if (await frage('Foto löschen?', 'Löschen')) { await dateiLoeschen(b.dataset.fdel); await speichern(); render(); } });
   APP.querySelectorAll('[data-mark]').forEach(i => i.onclick = () => markieren(i.dataset.mark));
   if ($('#fpdf')) $('#fpdf').onclick = async () => { toast('PDF wird erstellt …'); const r = await formularPdf(m, p); teilen(r.blob, r.name); };
   if ($('#spdf')) $('#spdf').onclick = async () => { const r = await scanPdf(m, p); teilen(r.blob, r.name); };
@@ -537,6 +537,9 @@ async function einstellungenSeite() {
     <h2>Firma (Kopf der PDFs)</h2>
     ${[['name', 'Firma'], ['inhaber', 'Inhaber'], ['titel', 'Titel'], ['strasse', 'Straße'], ['ort', 'PLZ Ort'], ['tel', 'Telefon'], ['mail', 'E-Mail'], ['web', 'Internet']].map(([k, l]) => `<label>${l}</label><input data-fi="${k}" value="${esc(F[k])}">`).join('')}
     <button class="btn voll" id="speichern" style="margin-top:12px">Speichern</button>
+    <h2>Abgleich Handy, Tablet und PC</h2>
+    <p class="hinweis">Für die Arbeit auf mehreren Geräten mit dem PC als Mitte: Auf jedem Handy und Tablet „Abgleich teilen“ und die Datei in Google Drive ablegen, am PC alle Dateien mit „Abgleich einlesen“ übernehmen. Danach am PC „Abgleich teilen“ und auf den anderen Geräten einlesen. Je Eintrag gewinnt die neuere Änderung, Kommentare werden zusammengeführt, Löschungen übernommen. Vor jedem Gerätewechsel abgleichen. Mitarbeiter, Ordner und Schlagworte werden ergänzt, Firmendaten und der eigene Name bleiben je Gerät.</p>
+    <button class="btn" id="abgl">⇄ Abgleich teilen</button><button class="btn sek" id="abglein">⇩ Abgleich einlesen</button>
     <h2>Sicherung</h2>
     <p class="hinweis">Alle Daten liegen nur auf diesem Gerät. Regelmäßig eine Sicherung erstellen und z. B. in Google Drive ablegen. Bei Gerätewechsel hier wieder einlesen.</p>
     <button class="btn sek" id="sich">⇧ Sicherung erstellen</button><button class="btn sek" id="ein">⇩ Sicherung oder Paket einlesen</button>
@@ -550,6 +553,8 @@ async function einstellungenSeite() {
   };
   $('#sich').onclick = async () => { toast('Sicherung wird erstellt …'); teilen(await sicherungErstellen(), `${kompakt()} Sicherung Projektakte ${dateiname(CFG.benutzer || 'Gerät')}.zip`); };
   $('#ein').onclick = einlesenDialog;
+  $('#abgl').onclick = async () => { toast('Abgleich wird erstellt …'); teilen(await sicherungErstellen(), `${kompakt()} Abgleich Projektakte ${geraet()}${CFG.benutzer ? ' ' + dateiname(CFG.benutzer) : ''}.zip`); };
+  $('#abglein').onclick = einlesenDialog;
 }
 
 // ---------- Start ----------

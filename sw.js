@@ -1,6 +1,6 @@
 // Offline-Speicher der App-Dateien. Bei jeder Änderung VERSION erhöhen.
 // Startet sofort aus dem Speicher (schlechtes Netz auf dem Dach), aktualisiert im Hintergrund; neue Fassung ab dem nächsten Start.
-const VERSION = 'hd-projektakte-v1.1.0';
+const VERSION = 'hd-projektakte-v1.3.0';
 const FILES = ['./', './index.html', './app.css', './kern.js', './vorlagen.js', './berichte.js', './austausch.js', './app.js', './manifest.webmanifest',
   './jspdf.umd.min.js', './jszip.min.js', './pdf.min.js', './pdf.worker.min.js', './logo.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {

@@ -11,6 +11,7 @@ async function paketErstellen(projektIds) {
     daten.projects.push(p);
     for (const m of await byIdx('memos', 'projectId', id)) daten.memos.push(m);
     for (const f of await byIdx('files', 'projectId', id)) {
+      if (f.deleted) { const {blob, ...rest} = f; daten.files.push({...rest, pfad: ''}); continue; }
       const pfad = `dateien/${f.id}.${ENDUNG[(f.typ || '').split(';')[0]] || 'bin'}`;
       zip.file(pfad, f.blob);
       const {blob, ...rest} = f; daten.files.push({...rest, pfad});
@@ -52,6 +53,7 @@ async function paketEinlesen(file) {
   for (const f of d.files) {
     if (geloescht.has(f.memoId)) continue;
     const alt = await get('files', f.id);
+    if (neuer(alt, f) && f.deleted) { const {pfad, ...rest} = f; await put('files', {...rest, blob: new Blob([])}); continue; }
     if (neuer(alt, f)) {
       const inhalt = zip.file(f.pfad); if (!inhalt) continue;
       const {pfad, ...rest} = f;
@@ -59,6 +61,14 @@ async function paketEinlesen(file) {
     }
   }
   for (const id of geloescht) for (const f of await byIdx('files', 'memoId', id)) await del('files', f.id);
+  if (d.einstellungen && CFG.benutzer) { // Abgleich: Listen ergänzen, Firmendaten und eigener Name bleiben
+    let neu = false;
+    for (const k of ['mitarbeiter', 'ordner', 'tags']) {
+      const liste = [...new Set([...(CFG[k] || []), ...(d.einstellungen[k] || [])])];
+      if (liste.length !== (CFG[k] || []).length) { CFG[k] = liste; neu = true; }
+    }
+    if (neu) await cfgSpeichern();
+  }
   if (d.einstellungen && !CFG.benutzer) { // Sicherung auf neuem Gerät: Einstellungen übernehmen
     Object.assign(CFG, {...d.einstellungen, key: 'cfg'}); await cfgSpeichern();
   }
