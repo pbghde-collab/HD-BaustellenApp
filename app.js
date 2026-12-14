@@ -279,10 +279,10 @@ async function memoSeite(id) {
   };
   APP.querySelectorAll('[data-fdel]').forEach(b => b.onclick = async () => { if (await frage('Foto löschen?', 'Löschen')) { await dateiLoeschen(b.dataset.fdel); await speichern(); render(); } });
   APP.querySelectorAll('[data-mark]').forEach(i => i.onclick = () => markieren(i.dataset.mark));
-  if ($('#fpdf')) $('#fpdf').onclick = async () => { toast('PDF wird erstellt …'); const r = await formularPdf(m, p); teilen(r.blob, r.name); };
-  if ($('#spdf')) $('#spdf').onclick = async () => { const r = await scanPdf(m, p); teilen(r.blob, r.name); };
+  if ($('#fpdf')) $('#fpdf').onclick = async () => { toast('PDF wird erstellt …'); const r = await formularPdf(m, p); teilen(r.blob, r.name, [p.name, m.ordner]); };
+  if ($('#spdf')) $('#spdf').onclick = async () => { const r = await scanPdf(m, p); teilen(r.blob, r.name, [p.name, m.ordner]); };
   if ($('#seite')) $('#seite').onclick = () => scanNeu(m);
-  $('#mpdf').onclick = async () => { toast('PDF wird erstellt …'); const r = await berichtPdf(p, [m], 'foto', ''); teilen(r.blob, r.name.replace('Fotodokumentation', m.titel ? dateiname(m.titel) : 'Eintrag')); };
+  $('#mpdf').onclick = async () => { toast('PDF wird erstellt …'); const r = await berichtPdf(p, [m], 'foto', ''); teilen(r.blob, r.name.replace('Fotodokumentation', m.titel ? dateiname(m.titel) : 'Eintrag'), [p.name, m.ordner]); };
   $('#loeschen').onclick = async () => { if (await frage('Eintrag mit allen Fotos löschen? Beim nächsten Austausch wird er auch bei den Kollegen entfernt.', 'Löschen')) { await memoLoeschen(m); geh('#/p/' + p.id); } };
   aufgabeZeichnen(m, speichern);
   kommentareZeichnen(m, speichern);
@@ -376,7 +376,7 @@ async function formularSeite(id) {
       <div id="form">${formularHtml(f, m.formular.werte)}</div>
       <h2>Abschließen</h2><button class="btn" id="pdf">PDF erstellen und teilen</button><a class="btn sek" href="#/m/${m.id}">Fotos, Aufgabe, Kommentar</a>
       <p class="hinweis">Alles wird automatisch gespeichert.</p>`;
-    $('#pdf').onclick = async () => { await memoSpeichern(m); toast('PDF wird erstellt …'); const r = await formularPdf(m, p); teilen(r.blob, r.name); };
+    $('#pdf').onclick = async () => { await memoSpeichern(m); toast('PDF wird erstellt …'); const r = await formularPdf(m, p); teilen(r.blob, r.name, [p.name, m.ordner]); };
     formularBinden($('#form'), f, m.formular.werte, () => memoSpeichern(m), zeichne);
   };
   zeichne();
@@ -454,7 +454,7 @@ function berichtTab(p, memos, vors) {
     if (!ids.length) return toast('Keine Einträge ausgewählt');
     toast('PDF wird erstellt …');
     const r = await berichtPdf(p, memos.filter(m => ids.includes(m.id)), $('#art').value, $('#einl').value);
-    teilen(r.blob, r.name);
+    teilen(r.blob, r.name, [p.name, 'Berichte']);
   };
 }
 
@@ -537,13 +537,19 @@ async function einstellungenSeite() {
     <h2>Firma (Kopf der PDFs)</h2>
     ${[['name', 'Firma'], ['inhaber', 'Inhaber'], ['titel', 'Titel'], ['strasse', 'Straße'], ['ort', 'PLZ Ort'], ['tel', 'Telefon'], ['mail', 'E-Mail'], ['web', 'Internet']].map(([k, l]) => `<label>${l}</label><input data-fi="${k}" value="${esc(F[k])}">`).join('')}
     <button class="btn voll" id="speichern" style="margin-top:12px">Speichern</button>
+    <h2>Google Drive</h2>
+    <p class="hinweis">Ist der Drive-Ordner der Firma eingerichtet, geht jedes neue Foto und jedes PDF sofort als Kopie dorthin, geordnet nach Projekt und Ordner. Ohne Netz merkt sich die App die Dateien und sendet sie später. Die Daten auf dem Gerät bleiben unverändert.</p>
+    <label>Adresse des Drive-Skripts</label><input id="durl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(CFG.drive?.url || '')}">
+    <label>Schlüssel</label><input id="dkey" autocomplete="off" value="${esc(CFG.drive?.schluessel || '')}">
+    <p class="hinweis" id="dstat">…</p>
+    <button class="btn sek" id="dspeich">Drive speichern und prüfen</button><button class="btn sek" id="djetzt">Jetzt senden</button>
     <h2>Abgleich Handy, Tablet und PC</h2>
     <p class="hinweis">Für die Arbeit auf mehreren Geräten mit dem PC als Mitte: Auf jedem Handy und Tablet „Abgleich teilen“ und die Datei in Google Drive ablegen, am PC alle Dateien mit „Abgleich einlesen“ übernehmen. Danach am PC „Abgleich teilen“ und auf den anderen Geräten einlesen. Je Eintrag gewinnt die neuere Änderung, Kommentare werden zusammengeführt, Löschungen übernommen. Vor jedem Gerätewechsel abgleichen. Mitarbeiter, Ordner und Schlagworte werden ergänzt, Firmendaten und der eigene Name bleiben je Gerät.</p>
     <button class="btn" id="abgl">⇄ Abgleich teilen</button><button class="btn sek" id="abglein">⇩ Abgleich einlesen</button>
     <h2>Sicherung</h2>
     <p class="hinweis">Alle Daten liegen nur auf diesem Gerät. Regelmäßig eine Sicherung erstellen und z. B. in Google Drive ablegen. Bei Gerätewechsel hier wieder einlesen.</p>
     <button class="btn sek" id="sich">⇧ Sicherung erstellen</button><button class="btn sek" id="ein">⇩ Sicherung oder Paket einlesen</button>
-    <h2>Über</h2><p class="hinweis">Hartmann Dächer Projektakte, Version ${VERSION}. Keine Datenübertragung an Dritte: Daten bleiben auf dem Gerät und werden nur über selbst geteilte Pakete weitergegeben.</p>`;
+    <h2>Über</h2><p class="hinweis">Hartmann Dächer Projektakte, Version ${VERSION}. Daten bleiben auf dem Gerät und werden nur über selbst geteilte Pakete und, falls eingerichtet, als Kopie in den Google-Drive-Ordner der Firma weitergegeben.</p>`;
   $('#benutzer').onchange = async e => { CFG.benutzer = e.target.value; await cfgSpeichern(); toast('Gespeichert'); };
   $('#speichern').onclick = async () => {
     const zeilen = s => [...new Set($(s).value.split('\n').map(x => x.trim()).filter(Boolean))];
@@ -551,6 +557,23 @@ async function einstellungenSeite() {
     APP.querySelectorAll('[data-fi]').forEach(i => CFG.firma[i.dataset.fi] = i.value.trim());
     await cfgSpeichern(); toast('Gespeichert'); render();
   };
+  const dStatus = async () => {
+    const n = await driveOffen();
+    $('#dstat').textContent = !driveAn() ? 'Nicht eingerichtet.' : n ? `${n} Datei(en) warten auf das Senden.${driveFehler ? ' Letzter Fehler: ' + driveFehler : ''}` : 'Eingerichtet, alles gesendet.';
+  };
+  dStatus();
+  $('#dspeich').onclick = async () => {
+    const url = $('#durl').value.trim(), schluessel = $('#dkey').value.trim();
+    if (!url && !schluessel) { delete CFG.drive; await cfgSpeichern(); toast('Drive ausgeschaltet'); return dStatus(); }
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) return toast('Adresse muss mit https://script.google.com/macros/s/ beginnen und auf /exec enden');
+    if (!schluessel) return toast('Schlüssel fehlt');
+    CFG.drive = {url, schluessel}; await cfgSpeichern();
+    $('#dstat').textContent = 'Verbindung wird geprüft …';
+    try { const a = await driveAnfrage({test: true}); toast('Verbunden mit Ordner „' + (a.ordner || '?') + '“'); driveSenden(); }
+    catch (e) { driveFehler = e.message || String(e); toast('Keine Verbindung: ' + driveFehler); }
+    dStatus();
+  };
+  $('#djetzt').onclick = async () => { if (!driveAn()) return toast('Drive nicht eingerichtet'); toast('Senden …'); await driveSenden(); dStatus(); };
   $('#sich').onclick = async () => { toast('Sicherung wird erstellt …'); teilen(await sicherungErstellen(), `${kompakt()} Sicherung Projektakte ${dateiname(CFG.benutzer || 'Gerät')}.zip`); };
   $('#ein').onclick = einlesenDialog;
   $('#abgl').onclick = async () => { toast('Abgleich wird erstellt …'); teilen(await sicherungErstellen(), `${kompakt()} Abgleich Projektakte ${geraet()}${CFG.benutzer ? ' ' + dateiname(CFG.benutzer) : ''}.zip`); };
@@ -559,7 +582,7 @@ async function einstellungenSeite() {
 
 // ---------- Start ----------
 (async () => {
-  db = await openDB(); await cfg();
+  db = await openDB(); await cfg(); driveSenden();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   window.addEventListener('hashchange', () => { APP.onclick = null; render(); });

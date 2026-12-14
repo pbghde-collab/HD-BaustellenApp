@@ -1,7 +1,7 @@
 'use strict';
 // Kern: Hilfen, Datenbank, Dateien, Fenster, Teilen.
 
-const VERSION = '1.3 (27.11.2026)';
+const VERSION = '1.4 (14.12.2026)';
 // Gerätebezeichnung für Dateinamen des Abgleichs
 const geraet = () => !matchMedia('(pointer: coarse)').matches ? 'PC' : Math.min(screen.width, screen.height) >= 600 ? 'Tablet' : 'Handy';
 const $ = s => document.querySelector(s);
@@ -35,14 +35,17 @@ function titel(t) { $('#title').textContent = t; document.title = t + ' · Hartm
 let db;
 function openDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('hd-projektakte', 1);
-    r.onupgradeneeded = () => {
+    const r = indexedDB.open('hd-projektakte', 2);
+    r.onupgradeneeded = e => {
       const d = r.result;
-      d.createObjectStore('projects', {keyPath: 'id'});
-      d.createObjectStore('memos', {keyPath: 'id'}).createIndex('projectId', 'projectId');
-      const f = d.createObjectStore('files', {keyPath: 'id'});
-      f.createIndex('memoId', 'memoId'); f.createIndex('projectId', 'projectId');
-      d.createObjectStore('settings', {keyPath: 'key'});
+      if (e.oldVersion < 1) {
+        d.createObjectStore('projects', {keyPath: 'id'});
+        d.createObjectStore('memos', {keyPath: 'id'}).createIndex('projectId', 'projectId');
+        const f = d.createObjectStore('files', {keyPath: 'id'});
+        f.createIndex('memoId', 'memoId'); f.createIndex('projectId', 'projectId');
+        d.createObjectStore('settings', {keyPath: 'key'});
+      }
+      if (e.oldVersion < 2) d.createObjectStore('upload', {keyPath: 'id'}); // Warteschlange für Google Drive (1.4)
     };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
@@ -93,7 +96,13 @@ async function dateiLoeschen(id) {
 }
 async function dateiSpeichern(memo, blob, extra = {}) {
   const f = {id: uid(), memoId: memo.id, projectId: memo.projectId, blob, typ: blob.type || extra.typ || '', name: extra.name || '', w: extra.w || 0, h: extra.h || 0, nr: extra.nr || 0, updatedAt: stempel()};
-  await put('files', f); return f;
+  await put('files', f);
+  if (driveAn() && driveTyp(f.typ)) {
+    const p = await get('projects', memo.projectId);
+    const basis = extra.name ? extra.name.replace(/\.[^.]+$/, '') : (memo.titel || memo.ordner || 'Foto');
+    driveMerken(blob, `${kompakt()} ${uhrzeit()} ${basis}${endung(f.typ)}`, [p?.name || 'Ohne Projekt', memo.ordner || '']).catch(() => {});
+  }
+  return f;
 }
 async function fotosAnhaengen(memo, files) {
   let n = 0;
@@ -162,7 +171,9 @@ function herunterladen(blob, name) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 function teilbar(files) { try { return !!(navigator.canShare && navigator.canShare({files})); } catch (e) { return false; } }
-async function teilen(blob, name) {
+// pfad (Projekt, Ordner) nur bei PDFs aus der Akte: dann geht eine Kopie in den Drive-Ordner
+async function teilen(blob, name, pfad) {
+  if (pfad) driveMerken(blob, name.replace(/\.pdf$/i, '') + ` ${uhrzeit()}.pdf`, pfad).catch(() => {});
   const files = [new File([blob], name, {type: blob.type || 'application/octet-stream'})];
   const kann = teilbar(files);
   const f = fenster(`<p style="margin-top:0">📄 ${esc(name)}<br><small class="hinweis">${fmt(blob.size / 1048576, 1)} MB</small></p>
@@ -175,6 +186,46 @@ async function teilen(blob, name) {
     catch (e) { if (e.name !== 'AbortError') toast('Teilen nicht möglich. Bitte speichern und aus Downloads teilen.'); }
   };
 }
+
+// ---------- Google Drive ----------
+// Jedes neue Foto und PDF geht zusätzlich als Kopie in den Drive-Ordner der Firma. Annahme durch ein
+// Google-Apps-Skript im Firmenkonto. Adresse und Schlüssel stehen nur auf dem Gerät (Mehr), nie im Code.
+// Ohne Netz bleiben die Dateien in der Warteschlange „upload“ und werden später gesendet.
+const driveAn = () => !!(CFG?.drive?.url && CFG?.drive?.schluessel);
+const driveTyp = t => /^image\//.test(t || '') || t === 'application/pdf';
+const uhrzeit = () => lokal(new Date()).slice(11, 19).replace(/:/g, '');
+const endung = t => ({'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf'})[t] || '';
+async function driveMerken(blob, name, pfad) {
+  const typ = blob.type || (/\.pdf$/i.test(name) ? 'application/pdf' : '');
+  if (!driveAn() || !driveTyp(typ) || !blob.size) return;
+  await put('upload', {id: uid(), blob, typ, name: dateiname(name), pfad: (pfad || []).map(dateiname).filter(Boolean), erstellt: stempel()});
+  driveSenden();
+}
+async function driveAnfrage(daten) {
+  const r = await fetch(CFG.drive.url, {method: 'POST', body: JSON.stringify({schluessel: CFG.drive.schluessel, ...daten})});
+  const a = await r.json().catch(() => ({ok: false, fehler: 'Antwort nicht lesbar (Adresse prüfen)'}));
+  if (!a.ok) throw new Error(a.fehler || 'unbekannter Fehler');
+  return a;
+}
+let driveLaeuft = false, driveFehler = '', driveWarten = null;
+async function driveSenden() {
+  if (driveLaeuft || !driveAn() || !db) return;
+  driveLaeuft = true; clearTimeout(driveWarten);
+  try {
+    const liste = (await all('upload')).sort((a, b) => a.erstellt.localeCompare(b.erstellt));
+    for (const u of liste) {
+      if (!navigator.onLine) throw new Error('kein Netz');
+      await driveAnfrage({pfad: u.pfad, name: u.name, typ: u.typ, daten: (await dataUrl(u.blob)).split(',')[1]});
+      await del('upload', u.id);
+    }
+    driveFehler = '';
+  } catch (e) {
+    driveFehler = e.message || String(e);
+    driveWarten = setTimeout(driveSenden, 120000); // nächster Versuch in 2 Minuten
+  } finally { driveLaeuft = false; }
+}
+async function driveOffen() { return req(st('upload').count()); }
+window.addEventListener('online', () => driveSenden());
 
 // ---------- Unterschrift ----------
 function unterschriftFeld(canvas) {
